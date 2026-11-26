@@ -1,0 +1,191 @@
+# Builds release binaries for every platform when a version tag is pushed, publishes a GitHub
+# release, then updates the Homebrew tap and winget.
+#
+#   1. bump `version` in Cargo.toml and commit
+#   2. git tag v0.2.0 && git push origin v0.2.0
+#
+# Tags with a pre-release suffix (v0.2.0-rc.1, with version "0.2.0-rc.1" in Cargo.toml) publish
+# a pre-release and skip Homebrew and winget.
+#
+# Pushes to main run the same release builds without publishing anything. That keeps a warm
+# cache per target: GitHub lets a tag's run restore caches saved on main, but not caches saved
+# by earlier tags, so without this every release would build from scratch.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    name: Check version
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tag matches Cargo.toml
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n1)"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match Cargo.toml version ${version}"
+            exit 1
+          fi
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: verify
+    # Runs on main too, where `verify` is skipped.
+    if: ${{ !failure() && !cancelled() }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-latest }
+          - { target: x86_64-apple-darwin, os: macos-latest }
+          - { target: aarch64-pc-windows-msvc, os: windows-latest }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, musl: true }
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, musl: true }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install musl tools
+        if: matrix.musl
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      # Caches the registry, git deps and target/ per target triple. Only main saves; tags
+      # restore main's cache and rebuild little more than diskflow itself.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Package
+        shell: bash
+        run: packaging/package.sh "${{ matrix.target }}" "${GITHUB_REF_NAME}"
+      - if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Combine checksums
+        run: |
+          cd dist
+          cat ./*.sha256 > SHA256SUMS
+          rm ./*.sha256
+          cat SHA256SUMS
+      - name: Render Homebrew formula and winget manifests
+        run: packaging/render.sh "${GITHUB_REF_NAME#v}" dist/SHA256SUMS packaging-out
+      # Kept for the Homebrew job below, and for the first winget submission by hand.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packaging
+          path: packaging-out/
+          if-no-files-found: error
+      - uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/SHA256SUMS
+
+  homebrew:
+    name: Update Homebrew tap
+    needs: release
+    if: ${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for tap token
+        id: token
+        env:
+          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::HOMEBREW_TAP_TOKEN is not set, so the Homebrew tap was not updated"
+          fi
+      - if: steps.token.outputs.present == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: packaging
+          path: packaging-out
+      - if: steps.token.outputs.present == 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: DevPlus31/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+      - if: steps.token.outputs.present == 'true'
+        name: Commit formula
+        run: |
+          mkdir -p tap/Formula
+          cp packaging-out/homebrew/diskflow.rb tap/Formula/diskflow.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/diskflow.rb
+          if git diff --cached --quiet; then
+            echo "Formula unchanged"
+            exit 0
+          fi
+          git commit -m "diskflow ${GITHUB_REF_NAME#v}"
+          git push
+
+  winget:
+    name: Update winget
+    needs: release
+    if: ${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for winget token
+        id: token
+        env:
+          TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::WINGET_TOKEN is not set, so no winget update was submitted"
+          fi
+      # Opens a pull request on microsoft/winget-pkgs from your fork. Works only once the
+      # package exists there: make the first submission by hand (see packaging/README.md).
+      - if: steps.token.outputs.present == 'true'
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: MustaphaBenchouk.DiskFlow
+          installers-regex: '-pc-windows-msvc\.zip$'
+          token: ${{ secrets.WINGET_TOKEN }}

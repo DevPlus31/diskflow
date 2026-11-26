@@ -1,0 +1,7 @@
+/target
+
+# Local fs_usage captures contain private file paths
+fs_usage-sample*.txt
+
+# Release archives built by packaging/package.sh
+/dist

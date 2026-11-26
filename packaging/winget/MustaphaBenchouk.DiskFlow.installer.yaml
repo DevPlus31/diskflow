@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+# Template: packaging/render.sh fills in @VERSION@ and the checksums for each release.
+PackageIdentifier: MustaphaBenchouk.DiskFlow
+PackageVersion: "@VERSION@"
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: diskflow.exe
+    PortableCommandAlias: diskflow
+Commands:
+  - diskflow
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/DevPlus31/diskflow/releases/download/v@VERSION@/diskflow-v@VERSION@-x86_64-pc-windows-msvc.zip
+    InstallerSha256: "@SHA256_X86_64_PC_WINDOWS_MSVC@"
+  - Architecture: arm64
+    InstallerUrl: https://github.com/DevPlus31/diskflow/releases/download/v@VERSION@/diskflow-v@VERSION@-aarch64-pc-windows-msvc.zip
+    InstallerSha256: "@SHA256_AARCH64_PC_WINDOWS_MSVC@"
+ManifestType: installer
+ManifestVersion: 1.10.0

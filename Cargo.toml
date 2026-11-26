@@ -1,0 +1,42 @@
+[package]
+name = "diskflow"
+version = "0.1.0"
+edition = "2024"
+description = "Watch data move through your filesystem in real time"
+rust-version = "1.88"
+authors = ["Mustapha Benchouk"]
+license = "MIT"
+repository = "https://github.com/DevPlus31/diskflow"
+homepage = "https://github.com/DevPlus31/diskflow"
+readme = "README.md"
+keywords = ["disk", "filesystem", "io", "monitor", "tui"]
+categories = ["command-line-utilities", "filesystem", "visualization"]
+exclude = [".github/", "packaging/", "fs_usage-sample*.txt"]
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+crossterm = "0.29.0"
+dunce = "1.0.5"
+notify = "9.0.0"
+ratatui = "0.30.2"
+sysinfo = { version = "0.40.4", default-features = false, features = ["system"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[target."cfg(windows)".dependencies]
+ferrisetw = "1.2"
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }
+
+# Release binaries: smaller and a little faster, at the cost of longer release builds.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

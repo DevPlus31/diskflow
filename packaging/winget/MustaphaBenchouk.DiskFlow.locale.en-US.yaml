@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+# Template: packaging/render.sh fills in @VERSION@ for each release.
+PackageIdentifier: MustaphaBenchouk.DiskFlow
+PackageVersion: "@VERSION@"
+PackageLocale: en-US
+Publisher: Mustapha Benchouk
+PublisherUrl: https://github.com/DevPlus31
+PublisherSupportUrl: https://github.com/DevPlus31/diskflow/issues
+Author: Mustapha Benchouk
+PackageName: DiskFlow
+PackageUrl: https://github.com/DevPlus31/diskflow
+License: MIT
+LicenseUrl: https://github.com/DevPlus31/diskflow/blob/main/LICENSE
+ShortDescription: Watch data move through your filesystem in real time.
+Description: |-
+  DiskFlow is a terminal app that shows which processes are reading and writing, and which
+  folders the bytes land in, with particles streaming along each flow. Run it from an
+  Administrator terminal with --trace to link each process to the exact files it touches,
+  using Event Tracing for Windows.
+Moniker: diskflow
+Tags:
+  - disk
+  - etw
+  - filesystem
+  - io
+  - monitor
+  - terminal
+  - tui
+ReleaseNotesUrl: https://github.com/DevPlus31/diskflow/releases/tag/v@VERSION@
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0
