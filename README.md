@@ -27,18 +27,6 @@ Most disk analyzers show you what is *stored* on disk. DiskFlow shows what is *m
 
 ## Install
 
-**Homebrew** (macOS, Linux)
-
-```sh
-brew install devplus31/tap/diskflow
-```
-
-**winget** (Windows)
-
-```powershell
-winget install MustaphaBenchouk.DiskFlow
-```
-
 **Prebuilt binaries:** download an archive for your platform from the [latest release](https://github.com/DevPlus31/diskflow/releases/latest), extract it, and put `diskflow` (or `diskflow.exe`) on your `PATH`. `SHA256SUMS` lists every archive's checksum.
 
 | Platform | Archive |
@@ -160,7 +148,7 @@ cargo test
 
 CI runs those on Windows, macOS and Linux. `tests/file_watch.rs` exercises the real OS file watcher. `tests/render.rs` draws the whole UI into an in-memory terminal.
 
-Releases are automated: pushing a `v*` tag builds every platform, publishes the GitHub release, and updates Homebrew and winget. See [`packaging/README.md`](packaging/README.md).
+Releases are automated: pushing a `v*` tag builds every platform and publishes the GitHub release. See [`packaging/README.md`](packaging/README.md).
 
 ## License
 
